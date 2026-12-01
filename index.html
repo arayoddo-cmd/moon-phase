@@ -353,13 +353,14 @@ const GREENLAND = [[-73,78],[-60,82],[-40,83.5],[-22,82],[-18,78],[-22,72],[-24,
    cam: 'oblique' 비스듬히 · 'top' 북극 위에서 · 'earth' 지구에서 달을 본 모습(스마트 기기로 찍은 것처럼) */
 const Stage = (() => {
   const S = { view: 'orbit', cam: 'oblique', th: 30, playing: false, speed: 1, goal: null, rate: 90,
-    half: false, all8: false, marks: false, inset: true, hudAns: true, lit: false, deg13: false, toon: true, focus: false, sd: 2, lh: 0, lIdx: 0, lspd: 1, dph: 180, hr: 18, hr0: 17, dspd: 1, dprev: null, stops: null, stopKinds: [], stopIdx: 0, skyFrom: null };
+    half: false, all8: false, marks: false, inset: true, hudAns: true, lit: false, deg13: false, toon: true, focus: false, sd: 2, lh: 0, lIdx: 0, lspd: 1, wd: -1, whr: 6, wpin: 0, wspd: 1, wauto: false, wIntro: 15, wPause: 0, wDone: false, dph: 180, hr: 18, hr0: 17, dspd: 1, dprev: null, stops: null, stopKinds: [], stopIdx: 0, skyFrom: null };
   const DAY13 = 360 / 27.3; // 달이 하루에 공전하는 각 (약 13°)
   const SPEEDS = [15, 36, 90]; // 1초에 공전하는 각(°)
   const DAYSPEEDS = [0.5, 1, 2.4]; // 하루 동안 보기: 1초에 지나가는 시간(시간)
   /* 매일 늦게 뜨는 달: 지구는 1시간에 15°, 달은 하루에 약 13° 같은 방향(서 → 동)으로 돌아요.
      지구가 한 바퀴(24시간) 돌아도 달이 13° 앞서 있어서, 13° 더 돌아야(약 50분) 달이 다시 떠요.
      LP: 달이 다시 뜨기까지 걸리는 시간. 멈춤: 24시간(한 바퀴) → 달이 뜰 때 → … 3일째까지 */
+  const WSPDS = [1.5, 3, 6]; // 하루씩 보기: 1초에 지나가는 시간(시간)
   const LP = 360 / (15 - 13 / 24), LSTOPS = [24, LP, LP + 24, 2 * LP, 2 * LP + 24, 3 * LP], LSPDS = [2, 4, 8];
   // 하루에 태양에서 멀어지는 각: 학습지처럼 음력 1일 삭(0°) → 7~8일 상현(90°) → 15일 망(180°)이 되게 90° ÷ 7일 (약 13°)
   const DAYPH = 90 / 7;
@@ -501,6 +502,12 @@ const Stage = (() => {
   }
   function play() {
     S.goal = null;
+    if (S.view === 'week') {
+      if (S.playing) { S.playing = false; return; }
+      if (S.wd < 0) { weekDay(0); S.playing = true; return; }
+      if (S.wDone) { if (S.wd + 1 < SKYD.length) { weekDay(S.wd + 1); S.playing = true; } else { S.wd = -1; S.wpin = 0; S.wDone = false; } return; }
+      S.playing = true; return;
+    }
     if (S.view === 'late') { if (!S.playing && S.lIdx >= LSTOPS.length) { S.lh = 0; S.lIdx = 0; } S.playing = !S.playing; return; }
     // 저녁 하늘에서 고른 달: 뜰 때 → 남중 → 지기 직전에서 한 번씩 멈춰요. 다 보면 뜰 때부터 다시
     if (S.view === 'day' && S.stops && !S.playing && S.stopIdx >= S.stops.length) { S.hr = S.stops[0]; S.stopIdx = 1; S.playing = true; return; }
@@ -532,6 +539,8 @@ const Stage = (() => {
   function step(deg) { S.playing = false; S.goal = (S.goal == null ? S.th : S.goal) + deg; }
   // 음력 1일(삭)부터 15일까지 해가 진 직후 하늘을 이어서 보여 줘요
   function playSky() { S.sd = 1; S.playing = true; }
+  // 하루씩 보기: i번째 날을 달이 뜰 때부터 (그 전 날까지 📌 표시)
+  function weekDay(i) { S.wd = i; S.wpin = i; S.whr = riseHr(skyE(SKYD[i])); S.wDone = false; S.wPause = 0; S.playing = false; }
 
   let W = 1, H = 1, DPR = 1;
   new ResizeObserver(() => {
@@ -626,7 +635,7 @@ const Stage = (() => {
   function phaseDisk(x, y, r, th, rot, dark) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot || 0);
     ctx.fillStyle = dark || '#2b3150'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-    if (isNew(th)) { ctx.strokeStyle = '#9aa7d6'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    if (isNew(th)) { ctx.strokeStyle = '#e8eeff'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
     // 밝은 부분은 실제 달 사진으로 칠해요 (사진을 불러오기 전에는 노랗게)
     ctx.fillStyle = '#ffd84a'; ctx.beginPath();
     phasePts(th).forEach(([px, py], i) => { if (i) ctx.lineTo(px * r, py * r); else ctx.moveTo(px * r, py * r); });
@@ -818,19 +827,21 @@ const Stage = (() => {
      태양과 달 사이의 각은 하루에 약 12~13°씩 커져요. 달 모양은 교과서 그림처럼 오른쪽이 밝게 세워서 그려요. */
   let seed = 3, skyHits = []; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   el.addEventListener('click', e => {
-    if (S.view !== 'sky') return;
+    const wk = S.view === 'week' && S.wd < 0 && S.wIntro >= 15; // 하루씩 보기의 처음 그림: 누른 날부터 보기
+    if (S.view !== 'sky' && !wk) return;
     const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     // 겹친 달은 나중에 그린(위에 있는) 달부터 찾아요
     const hit = skyHits.slice().reverse().find(([hx, hy, hr]) => Math.hypot(x - hx, y - hy) < hr);
-    if (hit) { pickDay(hit[3]); if (hooks.change) hooks.change('pick'); }
+    if (hit && wk) { weekDay(Math.max(0, SKYD.indexOf(hit[3]))); if (hooks.change) hooks.change('pick'); }
+    else if (hit) { pickDay(hit[3]); if (hooks.change) hooks.change('pick'); }
   });
   el.addEventListener('mousemove', e => {
-    if (S.view !== 'sky') { el.style.cursor = ''; return; }
+    if (S.view !== 'sky' && !(S.view === 'week' && S.wd < 0 && S.wIntro >= 15)) { el.style.cursor = ''; return; }
     const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     el.style.cursor = skyHits.some(([hx, hy, hr]) => Math.hypot(x - hx, y - hy) < hr) ? 'pointer' : '';
   });
   const STARS = Array.from({ length: 70 }, () => [rnd(), rnd() * 0.75, 0.6 + rnd() * 1.2]);
-  function drawSky() {
+  function drawSky(intro) {
     const y0 = H * 0.8, cx = W / 2, Rx = W * 0.42, E0 = skyE;
     // "위에서 본 모습" 지도가 위쪽 두 구석 어디에 놓아도 달을 가리면, 달이 지나는 길을 낮춰서 지도 아래로 지나가게 해요
     const ms = mapSize(), rm = clamp(H * 0.042, 12, 30) + 10 + 22 * FS; // 달 위의 날짜 이름표까지 비켜 가게
@@ -865,14 +876,93 @@ const Stage = (() => {
     moon(cur, 1);
     // 지금 날짜·모양은 달을 따라다니지 않게 위쪽 가운데에 고정해요
     const cd = Math.floor(cur);
-    tag(`음력 ${cd}일${S.hudAns ? ' · ' + phName(E(cur)) : ''}${cd <= 1 ? ' (태양과 같은 쪽이라 보이지 않아요)' : ''}`, [W / 2, 26 * FS], { size: 18, bg: '#ffcf5a', fg: '#2a1c00' });
+    if (!intro) tag(`음력 ${cd}일${S.hudAns ? ' · ' + phName(E(cur)) : ''}${cd <= 1 ? ' (태양과 같은 쪽이라 보이지 않아요)' : ''}`, [W / 2, 26 * FS], { size: 18, bg: '#ffcf5a', fg: '#2a1c00' });
+    else { const p = moon(cur, 1); tag(cur === 8 ? '7~8일경' : `${cur}일경`, [p[0], underMap(p[0], p[1] - r - 14 * FS) ? p[1] + r + 14 * FS : p[1] - r - 14 * FS], { size: 13, bg: 'rgba(8,14,40,.75)', fg: '#cfe0ff' }); }
     ctx.fillStyle = '#141a2e'; ctx.fillRect(0, y0, W, H - y0);
     tag('태양 (막 졌어요)', [sunP[0] - 20, y0 + 22], { size: 13 });
     tag('남', [cx, y0 + 24], { size: 24, bg: '#ff8a3d', fg: '#fff' });
     tag('← 동', [50, y0 + 24], { size: 18, bg: '#ff8a3d', fg: '#fff' });
     tag('서 →', [W - 50, y0 + 46], { size: 18, bg: '#ff8a3d', fg: '#fff' });
-    tag('같은 시각(해가 진 직후)에 보면 달은 날마다 약 13°씩 서 → 동으로 옮겨 가며 차올라요 (달의 공전)', [W / 2, H - 22], { size: 16, bg: '#ffcf5a', fg: '#2a1c00' });
+    if (!intro) tag('같은 시각(해가 진 직후)에 보면 달은 날마다 약 13°씩 서 → 동으로 옮겨 가며 차올라요 (달의 공전)', [W / 2, H - 22], { size: 16, bg: '#ffcf5a', fg: '#2a1c00' });
     skyMap(E(cur));
+  }
+  /* 하루씩 보기 (④ 탭·임무 3): 음력 1일부터 하루씩, 달이 뜰 때부터 질 때까지(하루 동안 동 → 서, 지구의 자전) 보여 주고
+     해가 진 직후(오후 6시) 자리에 📌 표시를 남겨요. 표시가 날마다 쌓이면 같은 시각에는 서 → 동(달의 공전)으로 옮겨 간 것이 보여요.
+     처음(wd = -1)에는 여러 날 같은 시각의 달을 모은 그림(wIntro일까지)을 보여 줘요. 하룻밤에 일어나는 일로 오해하지 않게요. */
+  function skyGeom() {
+    const y0 = H * 0.8, cx = W / 2, Rx = W * 0.42, ms = mapSize(), rm = clamp(H * 0.042, 12, 30) + 10 + 22 * FS;
+    const blocked = Ry => [[W - ms - 12, 12], [12, 52]].every(([bx, by]) => SKYD.some(d => {
+      const e = Math.min(skyE(d), 174) * D2R, px = cx + Rx * Math.cos(e), py = y0 - Ry * Math.sin(e);
+      return px + rm > bx && px - rm < bx + ms && py + rm > by && py - rm < by + ms;
+    }));
+    return { y0, cx, Rx, Ry: blocked(y0 * 0.8) ? Math.max(y0 * 0.45, y0 - ms - 52 - rm) : y0 * 0.8 };
+  }
+  const dLbl = d => d === 1 ? '1일(삭)' : d === 8 ? '7~8일' : d + '일';
+  function drawWeek() {
+    if (S.wd < 0) {
+      const keep = S.sd; S.sd = S.wIntro; drawSky(true); S.sd = keep;
+      if (S.wIntro >= 15) {
+        tag('📷 여러 날 같은 시각(해가 진 직후)에 본 달을 한 장에 모은 그림이에요', [W / 2, 26 * FS], { size: 18, bg: '#ffcf5a', fg: '#2a1c00' });
+        tag('🤔 하룻밤 사이에 달이 이렇게 움직였을까요? ▶ 눌러서 하루씩 확인해요 (달을 누르면 그날부터)', [W / 2, 62 * FS], { size: 15, bg: 'rgba(8,14,40,.88)', fg: '#ffd9a8' });
+      } else tag('음력 2일 해가 진 직후의 하늘이에요. 음력 15일 같은 시각에는? (오른쪽에서 예측을 골라요)', [W / 2, 26 * FS], { size: 18, bg: '#ffcf5a', fg: '#2a1c00' });
+      return;
+    }
+    const { y0, cx, Rx, Ry } = skyGeom(), i = S.wd, d = SKYD[i], e = skyE(d), r0 = riseHr(e);
+    const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
+    const eD = isNew(e) ? 7 : e; // 삭은 태양에 겹치면 일식처럼 보여서, 태양 바로 동쪽(7°)에 그려요 (📌 자리와 같아요)
+    const sunH = wrap((S.whr - 12) * 15), moonH = wrap(sunH - eD);
+    const day = clamp((Math.cos(sunH * D2R) + 0.2) / 0.5, 0, 1);
+    const mix = (a, b) => `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * day)).join(',')})`;
+    const sky = ctx.createLinearGradient(0, 0, 0, y0); sky.addColorStop(0, mix([8, 18, 51], [58, 128, 212])); sky.addColorStop(1, mix([40, 50, 100], [150, 200, 240]));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, y0);
+    ctx.globalAlpha = 1 - day; ctx.fillStyle = 'rgba(255,255,255,.7)'; STARS.forEach(([sx, sy, sr]) => { ctx.beginPath(); ctx.arc(sx * W, sy * y0, sr, 0, Math.PI * 2); ctx.fill(); }); ctx.globalAlpha = 1;
+    const atH = h => [cx + Rx * Math.sin(h * D2R), y0 - Ry * Math.cos(h * D2R)];   // 시간각(남쪽 0°)으로 본 자리
+    const atE = a => [cx + Rx * Math.cos(a * D2R), y0 - Ry * Math.sin(a * D2R)];   // 해가 진 직후, 서쪽에서 잰 각으로 본 자리 (같은 길)
+    ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 3; ctx.setLineDash([8, 7]); ctx.beginPath();
+    for (let h = -90; h <= 90; h += 3) { const q = atH(h); if (h > -90) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
+    [-50, 0, 50].forEach(h => { const p = atH(h), q = atH(h + 3); head(p, q[0] - p[0], q[1] - p[1], 14, '#7cc4ff'); });
+    if (Math.abs(sunH) <= 95) drawSunDisk(atH(sunH), 18);
+    const r = clamp(H * 0.042, 12, 30);
+    // 📌 지난날(과 오늘) 해가 진 직후 자리
+    skyHits = [];
+    for (let j = 0; j < S.wpin; j++) {
+      const ej = skyE(SKYD[j]), p = atE(clamp(ej, 7, 174)), now = j === i;
+      ctx.globalAlpha = now ? 1 : 0.75; phaseDisk(p[0], p[1], r, ej, 0, 'rgba(60,70,120,.3)'); ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(p[0], p[1], r + 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      skyHits.push([p[0], p[1], r + 10, SKYD[j]]);
+      tag(`📌 ${dLbl(SKYD[j])}`, [p[0], p[1] - r - 16 * FS < 70 * FS ? p[1] + r + 16 * FS : p[1] - r - 16 * FS], { size: 13, bg: 'rgba(8,14,40,.8)', fg: '#ffd9a8' });
+    }
+    // 오늘 달이 지나온 자리 (1시간마다 점)
+    for (let k = Math.ceil(r0); k <= S.whr - 0.6; k++) { const h = wrap((k - 12) * 15 - eD); if (Math.abs(h) > 90) continue; const p = atH(h); ctx.fillStyle = 'rgba(255,240,200,.55)'; ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, Math.PI * 2); ctx.fill(); }
+    // 지금 달
+    if (Math.abs(moonH) <= 92) {
+      const p = atH(moonH), R2 = r * 1.25;
+      const g = ctx.createRadialGradient(p[0], p[1], R2 * 0.8, p[0], p[1], R2 * 1.9); g.addColorStop(0, 'rgba(255,240,170,.45)'); g.addColorStop(1, 'rgba(255,240,170,0)');
+      if (!isNew(e)) { ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p[0], p[1], R2 * 1.9, 0, Math.PI * 2); ctx.fill(); }
+      // 삭: 달은 태양 바로 옆(같은 방향)에 있지만 보이지 않아요 → 태양 위에 어두운 원과 굵은 점선 테두리로 '있지만 안 보이는 달'을 그려요
+      if (isNew(e)) {
+        ctx.fillStyle = 'rgba(20,26,50,.55)'; ctx.beginPath(); ctx.arc(p[0], p[1], R2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#e8eeff'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(p[0], p[1], R2, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      } else phaseDisk(p[0], p[1], R2, e, 0, '#2f3a66');
+      if (!isNew(e)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p[0], p[1], R2 + 1.5, 0, Math.PI * 2); ctx.stroke(); }
+      if (S.wPause > 0) { ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p[0], p[1], R2 + 9, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.fillStyle = '#141a2e'; ctx.fillRect(0, y0, W, H - y0);
+    tag('남', [cx, y0 + 24], { size: 24, bg: '#ff8a3d', fg: '#fff' });
+    tag('← 동 (뜨는 곳)', [80, y0 + 24], { size: 17, bg: '#ff8a3d', fg: '#fff' });
+    tag('서 (지는 곳) →', [W - 80, y0 + 24], { size: 17, bg: '#ff8a3d', fg: '#fff' });
+    tag(`🕐 ${clock(S.whr)}`, [W - 130 * FS, H - 60 * FS], { size: 22, bg: 'rgba(8,14,40,.88)', fg: '#ffd34d' });
+    // 위쪽 가운데: 날짜와 지금 일어나는 일 (고정)
+    const last = i + 1 >= SKYD.length, sak = isNew(e);
+    tag(`음력 ${dLbl(d)}${S.hudAns ? ' · ' + phName(e) : ''} · ${clock(r0)}에 떠요`, [W / 2, 26 * FS], { size: 18, bg: '#ffcf5a', fg: '#2a1c00' });
+    const msg = S.wDone ? (last ? '✅ 📌 표시를 이어 보면: 같은 시각에 본 달은 날마다 약 13°씩 서 → 동으로 옮겨 가요 (달의 공전)' : '🌄 달이 졌어요. 다음 날 같은 시각(오후 6시)에는 달이 어디에 있을까요?')
+      : S.wPause > 0 || (S.wpin > i && Math.abs(S.whr - 18) < 0.01) ? (sak ? '📌 해가 진 직후 자리: 삭은 태양과 함께 져요 (보이지 않아요)' : '📌 해가 진 직후(오후 6시) 달의 자리를 표시해요')
+      : sak ? '점선 원이 달: 태양 쪽에 있지만 밝은 쪽이 지구 반대편이라 안 보여요'
+      : S.wpin > i ? '달은 계속 서쪽으로 가서 져요' : '하루 동안: 달도 해처럼 동쪽에서 떠서 서쪽으로 가요 (지구의 자전)';
+    tag(msg, [W / 2, 62 * FS], { size: 15, bg: 'rgba(8,14,40,.88)', fg: '#ffd9a8' });
+    tag(S.wpin >= 2 ? '하루 동안: 동 → 서 (지구의 자전, 1시간에 15°) · 📌 날마다 같은 시각: 서 → 동 (달의 공전, 하루에 약 13°)' : '하루 동안: 달도 해처럼 동쪽에서 떠서 서쪽으로 져요 (지구의 자전, 1시간에 15°)', [W / 2, H - 22], { size: 16, bg: S.wpin >= 2 ? '#ffcf5a' : '#7cc4ff', fg: S.wpin >= 2 ? '#2a1c00' : '#06142b' });
+    skyMap(e);
   }
   /* 해가 진 직후를 위에서 본 지도: 지구에서 해가 지는 곳(낮과 밤의 경계)에 선 관측자는 오른쪽(태양 쪽)이 서쪽, 왼쪽이 동쪽이에요.
      그래서 공전 궤도에서 태양과 달 사이의 각이 곧 서쪽 지평선에서 달까지의 각이 돼요. */
@@ -1045,6 +1135,7 @@ const Stage = (() => {
       if (S.cam === 'earth') s += ' · 👀 지구에서 보는 중';
     } else if (S.view === 'day') s = `🕐 하루 동안 · ${phName(S.dph)}`;
     else if (S.view === 'late') s = '🌙 달은 왜 매일 늦게 뜰까?';
+    else if (S.view === 'week') s = S.wd < 0 ? '🌇 날마다 같은 시각의 달' : `🌙 하루씩 보기 · 음력 ${dLbl(SKYD[S.wd])}`;
     else s = `🌇 해가 진 직후 · 음력 ${Math.floor(S.sd)}일`;
     if (s !== hudTxt) hudEl.textContent = hudTxt = s;
   }
@@ -1052,7 +1143,7 @@ const Stage = (() => {
   let last = 0;
   function loop(now) {
     requestAnimationFrame(loop);
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+    const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0; last = now;
     if (!el.isConnected || !W) return;
     if (S.view === 'orbit') {
       const t1 = S.th;
@@ -1077,6 +1168,20 @@ const Stage = (() => {
         const t = S.stops[S.stopIdx];
         if (t == null || S.hr >= t) { S.hr = t == null ? S.stops[S.stops.length - 1] : t; S.stopIdx++; S.playing = false; if (hooks.change) setTimeout(() => hooks.change(S.stopIdx >= S.stops.length ? 'day' : 'stop')); }
       } else if (S.playing) { S.hr += DAYSPEEDS[S.dspd] * dt; if (S.hr >= S.hr0 + 24) { S.hr = S.hr0 + 24; S.playing = false; if (hooks.change) setTimeout(() => hooks.change('day')); } }
+    } else if (S.view === 'week') {
+      if (S.playing && S.wd >= 0) {
+        if (S.wPause > 0) S.wPause = Math.max(0, S.wPause - dt);
+        else {
+          const i = S.wd, end = riseHr(skyE(SKYD[i])) + 12;
+          S.whr = Math.min(end, S.whr + WSPDS[S.wspd] * dt);
+          if (S.wpin <= i && S.whr >= 18) { S.whr = 18; S.wpin = i + 1; S.wPause = 1.6; } // 해가 진 직후 자리에 📌
+          else if (S.whr >= end) {
+            S.wDone = true;
+            if (S.wauto && i + 1 < SKYD.length) { weekDay(i + 1); S.playing = true; S.wPause = 0.5; if (hooks.change) setTimeout(() => hooks.change('wday')); }
+            else { S.playing = false; if (hooks.change) setTimeout(() => hooks.change(i + 1 >= SKYD.length ? 'week' : 'wday')); }
+          }
+        }
+      }
     } else if (S.view === 'late') {
       if (S.playing) { S.lh += LSPDS[S.lspd] * dt; const t = LSTOPS[S.lIdx]; if (t != null && S.lh >= t) { S.lh = t; S.lIdx++; S.playing = false; if (hooks.change) setTimeout(() => hooks.change('late')); } }
     } else if (S.playing) { S.sd += 1.9 * dt; if (S.sd >= 15) { S.sd = 15; S.playing = false; if (hooks.change) setTimeout(() => hooks.change('sky')); } }
@@ -1087,12 +1192,12 @@ const Stage = (() => {
     el.classList.toggle('big', FS > 1);
     camera.updateMatrixWorld();
     M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (S.view === 'orbit') { if (S.cam === 'earth') drawEarthView(); else drawOrbit(); } else if (S.view === 'day') drawDay(); else if (S.view === 'late') drawLate(); else drawSky();
+    if (S.view === 'orbit') { if (S.cam === 'earth') drawEarthView(); else drawOrbit(); } else if (S.view === 'day') drawDay(); else if (S.view === 'late') drawLate(); else if (S.view === 'week') drawWeek(); else drawSky();
     hud();
   }
   applyView(); preset();
   requestAnimationFrame(loop);
-  return { ok: true, el, S, watch, hooks, set, play, step, preset, playSky, playDay, setPhase, stepHour, nextDay, DAY13, camera, controls, frame: loop };
+  return { ok: true, el, S, watch, hooks, set, play, step, preset, playSky, playDay, setPhase, stepHour, nextDay, DAY13, camera, controls, frame: loop, weekDay, SKYD };
 })();
 
 /* ───────── 수업 모드 ───────── */
@@ -1148,15 +1253,12 @@ const TABS = [
   { name: '③ 위상 변화 순서', title: '🌓 달의 위상 변화 순서', pg: '13쪽 1-(2) ⑤ 위상 변화 순서 표', setup: { view: 'orbit', cam: 'top', th: 0, all8: true, playing: true, speed: 0 },
     lines: ['달의 위상 변화 순서: 삭 → 초승달 → [상현달] → 보름달(망) → [하현달] → 그믐달 → 삭 ' + X('("삭초상망하그")'), '<b>삭</b> (음력 1일경): 지구에서 달은 보이지 않음 · 지구-달-태양 순으로 배열 → 달이 태양과 [같은] 방향에 있다.', '<b>초승</b> (음력 2~3일경): 오른쪽 일부분이 밝은 달로 보임 → 초승달 · 삭과 상현 사이에 위치', '<b>상현</b> (음력 7~8일경): 오른쪽이 밝은 반달로 보임 → 상현달 · 삭의 위치에서 90° 공전한 위치 ' + X('(달이 태양과 수직 방향)'), '<b>망</b> (음력 15일경): 햇빛이 달의 전면을 비춤 → [보름달] · 달-지구-태양 순으로 배열 → 달이 태양의 [반대] 방향에 있다. · 가장 오래 관측할 수 있다.', '<b>하현</b> (음력 22~23일경): 왼쪽이 밝은 반달로 보임 → 하현달 · 망의 위치에서 90° 공전한 위치 ' + X('(달이 태양과 수직 방향)'), '<b>그믐</b> (음력 27~28일경): 왼쪽 일부분이 밝은 달로 보임 → 그믐달 · 하현과 삭 사이에 위치'],
     ask: '<b>생각해요</b> 추석(음력 8월 15일)과 정월 대보름(음력 1월 15일)에는 어떤 모양의 달을 볼 수 있을까요?<br><b>도전!</b> 위상 변화 주기는 약 29.5일이에요. 1년 동안 보름달은 최대 몇 번 볼 수 있을까요?' },
-  { name: '④ 저녁 하늘의 달', title: '🌇 해가 진 직후 달의 위치와 모양', pg: '14쪽 1-(3) 탐구', setup: { view: 'sky', sd: 1, playing: true },
-    lines: ['달의 위치와 모양 변화: 달이 [공전]함에 따라 지구에서 같은 시각에 관측한 달의 위치와 모양이 변한다.', '<b>탐구</b> 해가 진 직후 관측되는 달의 위치와 모양 (15일 동안)', '달의 위상이 변하는 것은 달이 지구를 중심으로 [공전]하기 때문이다.', '약 [한 달] 후 달은 같은 위치에서 보인다.', '매일 같은 시각 보이는 달의 위치는 매일 약 [13]°씩 [동]쪽으로 이동한다.', '가장 오래 관측할 수 있는 달은 [보름달]이다.', '음력 15일경 보름달이 보일 때 달은 태양의 [반대] 방향에 있다.<br>→ 보름달에 동쪽 하늘에서 보이면 태양은 이와 반대 방향인 [서쪽] 하늘에 있다.', '음력 1일경 보이지 않음 ([삭])<br>음력 2일경 [서]쪽 하늘에서 [초승달]<br>음력 7~8일경 [남]쪽 하늘에서 [상현달]<br>음력 15일경 [동]쪽 하늘에서 [보름달]'],
-    ask: '<b>눌러 봐요</b> 하늘의 달을 누르면 그 달이 하루 동안 뜨고 지는 모습으로 바뀌어요. 뜰 때 → 남중할 때 → 지기 직전에 한 번씩 멈춰요.<br><b>1차시와 연결</b> 하늘은 1시간에 15°씩 동 → 서로 돌아요. 그래서 태양과 달 사이의 각 ÷ 15° ≒ 해가 진 뒤 달을 볼 수 있는 시간이에요. 상현달(90°)은 약 6시간, 보름달(180°)은 약 12시간!<br><b>생각해요</b> 보름달이 동쪽 하늘에 보일 때 태양은 어느 쪽에 있을까요?<br><b>주의!</b> 여기서 달이 서 → 동으로 옮겨 가는 것은 "날마다 같은 시각"에 본 것이에요. 하루 동안에는 ⑥ 탭처럼 동 → 서로 움직여요.<br><b>왜 13°씩?</b> 달이 매일 약 50분씩 늦게 뜨는 까닭은 ⑤ 탭에서 확인해요.' },
+  { name: '④ 저녁 하늘의 달', title: '🌇 해가 진 직후 달의 위치와 모양', pg: '14쪽 1-(3) 탐구', setup: { view: 'week', wd: -1, wpin: 0, wDone: false, wIntro: 15, wauto: false },
+    lines: ['달의 위치와 모양 변화: 달이 [공전]함에 따라 지구에서 같은 시각에 관측한 달의 위치와 모양이 변한다.', '<b>탐구</b> 해가 진 직후 관측되는 달의 위치와 모양 (15일 동안)', '달의 위상이 변하는 것은 달이 지구를 중심으로 [공전]하기 때문이다.', '약 [한 달] 후 달은 같은 위치에서 보인다.', '매일 같은 시각 보이는 달의 위치는 매일 약 [13]°씩 [동]쪽으로 이동한다.', '가장 오래 관측할 수 있는 달은 [보름달]이다.', '음력 15일경 보름달이 보일 때 달은 태양의 [반대] 방향에 있다.<br>→ 보름달에 동쪽 하늘에서 보이면 태양은 이와 반대 방향인 [서쪽] 하늘에 있다.', '음력 1일경 보이지 않음 ([삭])<br>음력 2일경 [서]쪽 하늘에서 [초승달]<br>음력 7~8일경 [남]쪽 하늘에서 [상현달]<br>음력 15일경 [동]쪽 하늘에서 [보름달]', X('하루 동안 달은 해처럼 동쪽에서 떠서 서쪽으로 져요. (1시간에 15°, 지구의 자전 때문)'), X('날마다 같은 시각에 보면 달은 서쪽에서 동쪽으로 약 13°씩 옮겨 가요. (달의 공전 때문)')],
+    ask: '<b>먼저 생각해요</b> 처음 그림은 여러 날 같은 시각(해가 진 직후)에 본 달을 모은 거예요. 달이 하룻밤 사이에 모양을 바꾸며 이렇게 움직였을까요?<br><b>하루씩 확인해요</b> ▶ 음력 1일부터 하루씩 보기: 날마다 달이 동쪽에서 떠서 서쪽으로 지는 모습(하루 동안 동 → 서, 지구의 <b>자전</b>)을 보여 주고, 해가 진 직후(오후 6시) 자리에 📌 표시를 남겨요. 📌 표시가 쌓이면 처음 그림과 같아져요 → 같은 시각에 보면 날마다 <b>서 → 동</b>(달의 <b>공전</b>)! (처음 그림에서 달을 누르면 그날부터 볼 수 있어요)<br><b>1차시와 연결</b> 하늘은 1시간에 15°씩 동 → 서로 돌아요. 그래서 태양과 달 사이의 각 ÷ 15° ≒ 해가 진 뒤 달을 볼 수 있는 시간이에요. 상현달(90°)은 약 6시간, 보름달(180°)은 약 12시간!<br><b>생각해요</b> 보름달이 동쪽 하늘에 보일 때 태양은 어느 쪽에 있을까요?<br><b>왜 13°씩?</b> 달이 매일 약 50분씩 늦게 뜨는 까닭은 ⑤ 탭에서 확인해요.' },
   { name: '⑤ 매일 늦게 뜨는 달', title: '🌙 달은 왜 매일 약 50분씩 늦게 뜰까?', setup: { view: 'late', lh: 0, lIdx: 0, lspd: 1 },
     lines: [X('지구는 하루(24시간)에 한 바퀴(360°) 자전해요. → 1시간에 [15]°'), X('지구가 자전하는 동안 달도 같은 방향(서 → 동)으로 하루에 약 [13]°씩 공전해요.'), X('그래서 지구가 한 바퀴 돌아도 달은 그만큼 앞서 있어서, 지구가 약 13° 더 돌아야 달이 다시 떠요.'), X('13° ÷ 15°(1시간) ≒ 약 [50]분 → 달은 매일 약 50분씩 늦게 떠요.'), X('그래서 날마다 같은 시각에 보면 달의 위치가 약 13°씩 [동]쪽으로 옮겨 가요. (④ 탭)')],
-    ask: '<b>순서대로 해 봐요</b> ① ▶ 지구 한 바퀴(24시간) 돌리기: 빨간 점(관측자)이 제자리로 돌아와도 달은 아직 동쪽 지평선 위로 안 떴어요. ② ▶ 달이 뜰 때까지 더 돌리기: 지구가 약 13° 더 돌아야 해요. 시계를 보세요!<br><b>생각해요</b> 지구가 13° 더 도는 데 걸리는 시간은? (1시간에 15°) → 약 50분<br><b>연결</b> ④ 탭에서 달이 날마다 같은 시각에 약 13°씩 동쪽으로 옮겨 간 것과 같은 까닭이에요.' },
-  { name: '⑥ 하루 동안 뜨고 지는 달', title: '🕐 하루 동안 달이 뜨고 지는 모습', setup: { view: 'day', dph: 180 },
-    lines: [X('하루 동안 달은 해처럼 동쪽에서 떠서 서쪽으로 져요. (1시간에 15°, 지구의 자전 때문 — 일주 운동)'), X('날마다 같은 시각에 보면 달은 서쪽에서 동쪽으로 약 13°씩 옮겨 가요. (달의 공전 때문)')],
-    ask: '<b>순서대로 해 봐요</b> ① ▶ 재생(🐢 느리게)으로 하루 동안 달이 동 → 서로 가는 것을 봐요. ② 달이 하늘 높이 떠 있을 때 멈추고 📅 다음 날 같은 시각을 여러 번 눌러요. (시계는 그대로, 하루가 지나요) 흐린 "어제 이 시각" 달보다 오늘 달이 동쪽(왼쪽)에 있어요.<br><b>방향 비교</b> ④ 탭(날마다 같은 시각)과 이 탭(하루 동안)을 번갈아 재생해 보세요.<br>· 하루 동안: <b>동 → 서</b>, 1시간에 15° (지구의 <b>자전</b>) — 해·별과 똑같아요.<br>· 날마다 같은 시각: <b>서 → 동</b>, 하루에 약 13° (달의 <b>공전</b>) — 2차시 태양의 연주 운동과 같은 방향이에요.' }
+    ask: '<b>순서대로 해 봐요</b> ① ▶ 지구 한 바퀴(24시간) 돌리기: 빨간 점(관측자)이 제자리로 돌아와도 달은 아직 동쪽 지평선 위로 안 떴어요. ② ▶ 달이 뜰 때까지 더 돌리기: 지구가 약 13° 더 돌아야 해요. 시계를 보세요!<br><b>생각해요</b> 지구가 13° 더 도는 데 걸리는 시간은? (1시간에 15°) → 약 50분<br><b>연결</b> ④ 탭에서 달이 날마다 같은 시각에 약 13°씩 동쪽으로 옮겨 간 것과 같은 까닭이에요.' }
 ];
 
 /* ───────── 탐사 모드 문제 (모든 학생이 같은 문제) ───────── */
@@ -1187,7 +1289,7 @@ const M3Q = [
   { s: '삭 다음에 나타나는 위상의 순서로 옳은 것은 ___이에요.', o: ['초승달 → 상현달 → 보름달 → 하현달 → 그믐달', '초승달 → 하현달 → 보름달 → 상현달 → 그믐달', '그믐달 → 하현달 → 보름달 → 상현달 → 초승달'], a: 0, h: '"삭초상망하그"' },
   { s: '추석(음력 8월 15일)에 볼 수 있는 달은 ___이에요.', o: ['초승달', '상현달', '보름달', '하현달'], a: 2, ex: '음력 15일경은 망이에요. 추석과 정월 대보름에는 보름달을 볼 수 있어요.' },
   { s: '하현달은 음력 ___경에 볼 수 있어요.', o: ['2~3일', '7~8일', '15일', '22~23일'], a: 3 },
-  { s: '하루 동안 달은 ___으로 움직여요.', o: ['동쪽에서 떠서 서쪽으로', '서쪽에서 떠서 동쪽으로'], a: 0, h: '🕐 하루 동안을 재생해 보세요. 해와 같은 방향이에요.', ex: '하루 동안의 움직임은 지구의 자전 때문(동 → 서)이고, 날마다 같은 시각에 서 → 동으로 옮겨 가는 것은 달의 공전 때문이에요.' }
+  { s: '하루 동안 달은 ___으로 움직여요.', o: ['동쪽에서 떠서 서쪽으로', '서쪽에서 떠서 동쪽으로'], a: 0, h: '하루씩 보기에서 달이 뜨는 쪽과 지는 쪽을 보세요. 해와 같은 방향이에요.', ex: '하루 동안의 움직임은 지구의 자전 때문(동 → 서)이고, 날마다 같은 시각에 서 → 동으로 옮겨 가는 것은 달의 공전 때문이에요.' }
 ];
 const QUIZ = [
   { fig: 'ph3', s: '그림 (가)~(다)는 우리나라에서 일정한 간격으로 관측한 달의 모습이에요. 삭 이후 관측한 순서로 옳은 것은?', o: ['(가) → (나) → (다)', '(다) → (나) → (가)', '(나) → (가) → (다)'], a: 0, h: '오른쪽부터 차오르고, 보름달 뒤에는 오른쪽부터 작아져요.', ex: '(가) 상현달(7~8일) → (나) 보름달(15일) → (다) 하현달(22~23일). 약 7일 간격이에요.' },
@@ -1277,7 +1379,7 @@ const okCount = (qs, rec) => qs.filter((q, i) => rec[i] && rec[i].ok).length;
 const firstOk = (qs, rec) => qs.filter((q, i) => rec[i] && rec[i].ok && !rec[i].no.length).length;
 const CHECK = {
   m1: [['orbit-top', '⬇️ 위에서 보며 달을 반 바퀴 이상 공전시켜 보기'], ['orbit-earth', '👀 지구에서 보며 달을 반 바퀴 이상 공전시켜 보기']],
-  m3: [['sky-play', '🌇 날마다 같은 시각: 음력 1일(삭)부터 15일까지 재생해 보기'], ['day-play', '🕐 하루 동안: 달이 뜨고 지는 모습 끝까지 재생해 보기']]
+  m3: [['week-play', '🌙 음력 1일(삭)부터 15일까지 하루씩 끝까지 보기 (달이 뜰 때부터 질 때까지 + 📌 해가 진 직후 자리)']]
 };
 const seenAll = m => !Stage.ok || CHECK[m].every(([k]) => state[m].seen[k]);
 const posOk = i => !!(state.m2.s[i] && state.m2.s[i].ok);
@@ -1314,6 +1416,15 @@ function ctrls(o) {
   const sw = state.view === 'm3' ? `<div class="ctrl">${grp('보기', 'sview', [['sky', '🌇 날마다 같은 시각 (해 진 직후)'], ['day', '🕐 하루 동안']], v => S.view === v)}</div>` : '';
   if (S.view === 'sky') {
     return sw + `<div class="ctrl"><button class="chip big${S.playing ? '' : ' play'}" data-act="play">${S.playing ? '⏸ 멈춤' : '▶ 음력 1일(삭)부터 재생'}</button>${grp('날짜', 'sd', [[1, '1일(삭)'], [2, '2일'], [4, '4일'], [8, '7~8일'], [12, '12일'], [15, '15일']], v => !S.playing && Math.floor(S.sd) === v)}<span class="muted" style="align-self:center">👆 하늘의 달을 누르면 그 달이 하루 동안 뜨고 지는 모습을 볼 수 있어요</span></div>`;
+  }
+  if (S.view === 'week') {
+    const i = S.wd, nx = i + 1 < Stage.SKYD.length ? Stage.SKYD[i + 1] : null;
+    // 임무 3에서는 예측을 한 번 고른 뒤에 볼 수 있어요
+    const lock = state.view === 'm3' && !(state.m3.pred && (state.m3.pred.ok || state.m3.pred.no.length));
+    const lbl = lock ? '🔒 먼저 예측을 골라요' : S.playing ? '⏸ 멈춤' : i < 0 ? '▶ 음력 1일부터 하루씩 보기' : S.wDone ? (nx != null ? `▶ 다음 날: 음력 ${nx === 8 ? '7~8' : nx}일` : (state.view === 'm3' ? '↺ 처음으로' : '📷 처음 그림으로')) : '▶ 이어서';
+    return `<div class="ctrl"><button class="chip big${S.playing ? '' : ' play'}" data-act="play"${lock ? ' disabled' : ''}>${lbl}</button>
+${grp('날짜', 'wd', [[-1, state.view === 'm3' ? '처음' : '📷 처음']].concat(Stage.SKYD.map((d, j) => [j, d === 1 ? '1일(삭)' : d === 8 ? '7~8일' : d + '일'])), v => S.wd === v, 'months', () => lock)}
+${grp('빠르기', 'wspd', [[0, '🐢 느리게'], [1, '보통'], [2, '빠르게']], v => S.wspd === v)}${grp('이어 보기', 'wauto', [[0, '하루씩 멈춤'], [1, '끝까지 자동']], v => +S.wauto === v)}</div>`;
   }
   if (S.view === 'late') {
     const lbl = S.playing ? '⏸ 멈춤' : S.lIdx >= 6 ? '↺ 처음부터 다시' : S.lIdx % 2 === 0 ? '▶ 지구 한 바퀴(24시간) 돌리기' : '▶ 달이 뜰 때까지 더 돌리기';
@@ -1446,9 +1557,9 @@ function viewM3() {
   const pred = `<div class="boxq"><b>🔮 먼저 예측!</b> ${esc(M3P.s)}
 <div class="opts">${M3P.o.map((o, j) => `<button class="opt${p.no.includes(j) ? ' no' : ''}${p.ok && j === M3P.a ? ' sel' : ''}" data-act="pred" data-j="${j}"${p.ok ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>
 ${f ? `<div class="fb ${f.ok ? 'ok' : 'bad'}">${f.msg}</div>` : ''}${p.ok ? `<div class="fb ex">💡 ${esc(M3P.ex)}</div>` : ''}</div>`;
-  return missionPage(2, '🌇 임무 3. 위상 순서와 저녁 하늘', `<h3>🔭 관찰하기</h3><p class="muted">해가 진 직후, 같은 시각에 남쪽을 보고 선 하늘이에요. (왼쪽 동쪽, 오른쪽 서쪽) 예측을 고르면 음력 1일(삭)부터 15일까지 이어서 보여 줘요.</p>${pred}
-${m3PredOk() ? checklist('m3') + '<div class="boxq"><b>⚠️ 방향 비교</b> 화면 아래 <b>🕐 하루 동안</b>을 눌러 보세요. 하루 동안 달은 해처럼 <b>동 → 서</b>(지구의 자전)로 움직이지만, 날마다 같은 시각에 보면 <b>서 → 동</b>(달의 공전)으로 옮겨 가요.</div>' : ''}
-<h3>📝 탐사 보고서</h3>${ok ? '' : '<p class="fb bad">예측하고, 두 가지 보기를 모두 끝까지 재생해 보면 문제를 풀 수 있어요.</p>'}${qList('m3', !ok)}`);
+  return missionPage(2, '🌇 임무 3. 위상 순서와 저녁 하늘', `<h3>🔭 관찰하기</h3><p class="muted">남쪽을 보고 선 하늘이에요. (왼쪽 동쪽, 오른쪽 서쪽) 예측을 고르면 음력 1일(삭)부터 15일까지 <b>하루씩</b> 보여 줘요. 날마다 달이 뜰 때부터 질 때까지 보여 주고, 해가 진 직후(오후 6시) 자리에 📌 표시를 남겨요.</p>${pred}
+${m3PredOk() ? checklist('m3') + '<div class="boxq"><b>⚠️ 방향 비교</b> 하루 동안 달은 해처럼 <b>동 → 서</b>(지구의 자전)로 움직이지만, 📌 날마다 같은 시각 자리를 이어 보면 <b>서 → 동</b>(달의 공전)으로 옮겨 가요. 달이 하룻밤 사이에 모양을 바꾸며 동쪽으로 가는 것이 아니에요!</div>' : ''}
+<h3>📝 탐사 보고서</h3>${ok ? '' : '<p class="fb bad">예측하고, 15일까지 하루씩 끝까지 보면 문제를 풀 수 있어요.</p>'}${qList('m3', !ok)}`);
 }
 function viewM4() {
   const [qs, recf] = QS.m4, rec = recf();
@@ -1986,7 +2097,7 @@ function enter(v) {
   if (v === 'class') tabSetup();
   if (v === 'm1') { Stage.set(Object.assign({}, BASE, { view: 'orbit', cam: 'top', th: 0 })); Stage.preset(); }
   if (v === 'm2') { Stage.set({ cam: 'top', half: false }); m2Setup(); Stage.preset(); }
-  if (v === 'm3') Stage.set({ view: 'sky', sd: 1, playing: false, hudAns: false });
+  if (v === 'm3') Stage.set({ view: 'week', wd: -1, wpin: 0, wDone: false, wIntro: 2, wauto: false, playing: false, hudAns: false });
   save(); render(); window.scrollTo(0, 0);
 }
 Stage.hooks.big = () => state.view === 'class';
@@ -1996,7 +2107,7 @@ Stage.hooks.watch = k => {
 // 답을 고를 때마다 화면을 다시 그리므로, 요령 상자를 펼친 상태를 기억해 둬요
 app.addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('tip')) ui.tipOpen = e.target.open; }, true);
 Stage.hooks.change = k => {
-  if ((k === 'sky' || k === 'day') && state.view === 'm3' && m3PredOk() && !state.m3.seen[k + '-play']) { state.m3.seen[k + '-play'] = true; save(); }
+  if (k === 'week' && state.view === 'm3' && m3PredOk() && !state.m3.seen['week-play']) { state.m3.seen['week-play'] = true; save(); }
   if (Stage.el.isConnected) render();
 };
 // 임무 2: 지구에서 보기로 그 위치의 달을 '찍으면' 모양을 고를 수 있어요
@@ -2035,6 +2146,9 @@ app.addEventListener('click', async e => {
   // 달 위치를 바꾸면 ② 탭은 처음처럼 '보이는 쪽'과 '지구에서 본 모양 창'을 숨겨요 (먼저 생각하고 눌러서 확인)
   else if (a === 'th') { Stage.set(Object.assign({ th: +v, playing: false }, state.view === 'class' && ui.tab === 1 ? { half: false, inset: false } : {})); render(); }
   else if (a === 'focus') { Stage.set({ focus: !S.focus }); render(); }
+  else if (a === 'wd') { if (+v < 0) Stage.set({ wd: -1, wpin: 0, wDone: false, playing: false }); else Stage.weekDay(+v); render(); }
+  else if (a === 'wspd') { Stage.set({ wspd: +v }); render(); }
+  else if (a === 'wauto') { Stage.set({ wauto: v === '1' }); render(); }
   else if (a === 'lreset') { Stage.set({ lh: 0, lIdx: 0, playing: false }); render(); }
   else if (a === 'lspd') { Stage.set({ lspd: +v }); render(); }
   else if (a === 'tog') { Stage.set({ [v]: !S[v] }); render(); }
@@ -2074,7 +2188,9 @@ app.addEventListener('click', async e => {
     const p = state.m3.pred || (state.m3.pred = { no: [] }), j = +t.dataset.j; if (p.ok) return;
     if (j === M3P.a) { p.ok = true; ui.fb.pred = { ok: true, msg: p.no.length ? '✔ 맞아요! 직접 보고 찾았어요.' : '🎯 예측 성공! 화면에서 확인해 보세요.' }; }
     else { if (!p.no.includes(j)) p.no.push(j); ui.fb.pred = { ok: false, msg: '🤔 예측과 실제를 비교해 보세요. 달이 날마다 어느 쪽으로 가고 모양이 어떻게 바뀌는지 보고 다시 골라요.' }; }
-    Stage.set({ view: 'sky' }); Stage.playSky();
+    // 예측을 고르면 음력 1일부터 하루씩 보여 줘요 (이미 보고 있으면 그대로)
+    if (Stage.S.view !== 'week') Stage.set({ view: 'week', wIntro: 2 });
+    if (Stage.S.wd < 0) { Stage.weekDay(0); Stage.S.playing = true; }
     save(); render();
   }
   else if (a === 'teacher') { ui.teacher = null; state.view = 'teacher'; render(); }
