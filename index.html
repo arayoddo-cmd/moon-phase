@@ -1368,10 +1368,11 @@ const FIGS = {
 const KEY = 'moon-phase-v1';
 const fresh = () => ({ view: 'intro', num: '', name: '', code: '', m1: { seen: {}, q: {} }, m2: { cur: 0, s: {}, seen: {}, q: {} }, m3: { seen: {}, q: {}, pred: null }, m4: { q: {} }, game: { best: 0, plays: 0, last: 0, clear: 0, rate: null, sb: [0, 0, 0, 0, 0, 0], hits: 0 }, sentSig: '', sent: false });
 let state = fresh();
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.m1) state = Object.assign(fresh(), s, { view: 'intro' }); } catch (e) {}
+function loadSaved() { state = fresh(); try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.m1) state = Object.assign(fresh(), s, { view: 'intro' }); } catch (e) {} }
+loadSaved();
 const ui = { tab: 0, rev: {}, fb: {}, server: null, teacher: null, submitMsg: '' };
 let syncTimer = null;
-function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
+function save() { if (state.review) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1500); }
 
 const QS = { m1: [M1Q, () => state.m1.q], m2: [M2Q, () => state.m2.q], m3: [M3Q, () => state.m3.q], m4: [QUIZ, () => state.m4.q] };
 const qDone = (qs, rec) => qs.every((q, i) => rec[i] && rec[i].ok);
@@ -1398,7 +1399,10 @@ const pct = i => { const [a, b] = MISSIONS[i].score(); return Math.round(a / b *
 const passed = i => MISSIONS[i].done() && pct(i) >= PASS(i) * 100;
 const tries = i => state[MISSIONS[i].v].tries || 0;
 // 선생님 시험 모드: 학번 00000으로 들어오면 모든 임무와 게임이 처음부터 열려 있어요
-const tester = () => state.num === '00000';
+// 시험 복습 모드: 처음 화면에서 비밀번호 '복습'을 넣으면 빈 기록으로 모든 임무·게임 단계가 열려요.
+// 점수는 이 기기에도 시트에도 저장하지 않고, 원래 탐사 기록은 그대로 남아요
+const REVIEW_PW = '복습';
+const tester = () => state.num === '00000' || !!state.review;
 const unlocked = i => tester() || MISSIONS.slice(0, i).every((m, j) => passed(j));
 const gameOpen = () => tester() || passed(3);
 
@@ -1496,6 +1500,18 @@ function tipBox() {
 }
 
 /* ───────── 화면 ───────── */
+const REVIEW_HTML = `<div class="panel"><h3>📚 시험 복습 모드</h3><p class="muted">시험 공부용이에요. 모든 임무와 게임 단계를 골라서 처음부터 다시 풀 수 있어요. 점수는 저장되지 않고, 원래 기록도 그대로예요.</p>
+<label for="rpw">복습 비밀번호</label><input id="rpw" maxlength="10" placeholder="선생님이 알려 준 비밀번호" autocomplete="off">
+<div class="row" style="margin-top:12px"><button class="btn" data-act="review">복습 시작</button></div><p id="rMsg" class="fb bad"></p></div>`;
+const REVIEW_BAR = '<div class="done" style="margin:0 0 14px"><b>📚 시험 복습 모드 · 모든 임무와 게임 단계를 골라서 다시 풀 수 있어요.</b><span class="muted">점수는 저장되지 않아요. 끝나면 ← 처음 화면</span></div>';
+// 복습 모드에서는 푼 임무를 처음부터 다시 풀 수 있어요 (그 임무 기록만 비워요)
+const REDO = m => state.review && m.done() ? `<button class="btn small" data-act="rvredo" data-v="${m.v}">🔁 처음부터 다시 풀기</button>` : '';
+function startReview() {
+  const el = document.getElementById('rpw'), m = document.getElementById('rMsg');
+  if (!el || el.value.trim() !== REVIEW_PW) { if (m) m.textContent = '비밀번호가 맞지 않아요. 선생님께 물어보세요.'; return; }
+  state = Object.assign(fresh(), { num: '복습', name: '모드', review: true });
+  enter('map');
+}
 function viewIntro() {
   const form = state.num
     ? `<p><b>${esc(state.num)} ${esc(state.name)}</b> 대원, 이어서 할까요?</p><div class="row"><button class="btn" data-act="enter" data-v="map">이어서 하기</button><button class="btn ghost small" data-act="wipe">다른 사람으로 시작</button></div>`
@@ -1508,6 +1524,7 @@ ${CONFIG.SUBMIT_URL ? '<label for="ccode">수업 코드</label><input id="ccode"
 <p class="lead">달이 지구 주위를 <b>공전</b>하면 태양·지구·달의 위치가 바뀌어 <b>달의 모양(위상)</b>이 달라져요. 모형으로 그 까닭을 찾아요.</p>
 <div class="panel"><h3>👩‍🏫 수업 모드</h3><p class="muted">선생님과 함께 큰 화면으로 살펴봐요.</p><button class="btn" data-act="enter" data-v="class">수업 모드 열기</button></div>
 <div class="panel"><h3>🧑‍🚀 탐사 모드</h3><p class="muted">혼자서 관찰하고 예측하는 임무 4개예요.</p>${form}</div>
+${REVIEW_HTML}
 ${CONFIG.SUBMIT_URL ? '<div style="text-align:right"><button class="btn ghost small" data-act="teacher">👩‍🏫 교사용</button></div>' : ''}</div></section>`;
 }
 function viewClass() {
@@ -1520,8 +1537,8 @@ function viewClass() {
 }
 function viewMap() {
   const n = MISSIONS.filter((m, i) => passed(i)).length;
-  return `<div class="top"><span class="title" style="font-size:26px">🧑‍🚀 탐사 임무</span><span class="pill">진행 <b>${n}/4</b></span><span class="grow"></span><span class="pill">🧑‍🚀 <b>${esc(state.num)} ${esc(state.name)}</b></span><button class="btn ghost small" data-act="enter" data-v="cert">📋 결과</button><button class="btn ghost small" data-act="enter" data-v="intro">← 처음 화면</button></div>
-${tester() ? '<div class="done" style="margin:0 0 14px"><b>🧪 선생님 시험 모드 (학번 00000) · 모든 임무와 게임이 열려 있어요.</b><span class="muted">시트 보내기 시험은 📋 결과에서</span></div>' : ''}<div class="mcards">${MISSIONS.map((m, i) => { const ok = unlocked(i), d = passed(i), re = m.done() && !d; return `<section class="panel mcard${ok ? '' : ' lock'}"><span class="n">${d ? `<span class="st-done">✔ 통과 ${pct(i)}%</span>` : re ? `<span class="st-re">🔁 재도전 필요 (${pct(i)}%)</span>` : ok ? '도전 가능' : '🔒 앞 임무를 통과하면 열려요'}</span><h3>${m.t}</h3><p class="muted">${m.d}</p><div class="row">${re ? `<button class="btn small" data-act="retry" data-v="${m.v}">🔁 다시 도전하기</button>` : `<button class="btn${d ? ' ghost' : ''} small" data-act="enter" data-v="${m.v}"${ok ? '' : ' disabled'}>${d ? '다시 보기' : '시작'}</button>`}</div></section>`; }).join('')}</div>
+  return `<div class="top"><span class="title" style="font-size:26px">🧑‍🚀 탐사 임무</span><span class="pill">진행 <b>${n}/4</b></span><span class="grow"></span><span class="pill">🧑‍🚀 <b>${esc(state.num)} ${esc(state.name)}</b></span>${state.review ? '' : '<button class="btn ghost small" data-act="enter" data-v="cert">📋 결과</button>'}<button class="btn ghost small" data-act="enter" data-v="intro">← 처음 화면</button></div>
+${state.review ? REVIEW_BAR : tester() ? '<div class="done" style="margin:0 0 14px"><b>🧪 선생님 시험 모드 (학번 00000) · 모든 임무와 게임이 열려 있어요.</b><span class="muted">시트 보내기 시험은 📋 결과에서</span></div>' : ''}<div class="mcards">${MISSIONS.map((m, i) => { const ok = unlocked(i), d = passed(i), re = m.done() && !d; return `<section class="panel mcard${ok ? '' : ' lock'}"><span class="n">${d ? `<span class="st-done">✔ 통과 ${pct(i)}%</span>` : re ? `<span class="st-re">🔁 재도전 필요 (${pct(i)}%)</span>` : ok ? '도전 가능' : '🔒 앞 임무를 통과하면 열려요'}</span><h3>${m.t}</h3><p class="muted">${m.d}</p><div class="row">${re ? `<button class="btn small" data-act="retry" data-v="${m.v}">🔁 다시 도전하기</button>` : `<button class="btn${d ? ' ghost' : ''} small" data-act="enter" data-v="${m.v}"${ok ? '' : ' disabled'}>${d ? '다시 보기' : '시작'}</button>`}${REDO(m)}</div></section>`; }).join('')}</div>
 ${(() => { const ok = gameOpen(), g = state.game; return `<section class="panel mcard${ok ? '' : ' lock'}" style="margin-top:14px"><span class="n">${ok ? (g.plays ? `🏆 내 최고 ${g.best}점 · ${g.plays}번 도전` : '도전 가능') : '🔒 임무 4를 통과하면 열려요'}</span><h3>🎮 마지막 도전 · 달 카드와 지구 포대</h3><p class="muted">① 달 카드 뒤집기(모양 ↔ 이름) → ②~④ 지구 포대: 이 모양의 달을 쏴라! (햇빛 오른쪽 → 왼쪽 → 섞어서) → ⑤ 이 날짜의 달을 쏴라! 할 때마다 바뀌고, 게임 점수는 임무 성적과 따로 기록돼요.</p><div class="row"><button class="btn small" data-act="enter" data-v="game"${ok ? '' : ' disabled'}>${g.plays ? '다시 도전' : '시작'}</button></div></section>`; })()}
 ${MISSIONS.every((m, i) => passed(i)) ? '<div class="done"><b>🎉 모든 임무를 마쳤어요!</b><button class="btn small" data-act="enter" data-v="game">🎮 마지막 도전 게임 →</button><button class="btn ghost small" data-act="enter" data-v="cert">결과 보기</button></div>' : ''}`;
 }
@@ -2086,6 +2103,8 @@ function m2Setup() {
   Stage.set({ view: 'orbit', cam: 'top', focus: false, th: POS[state.m2.cur][1], playing: false, all8: false, marks: true, inset: false, hudAns: false });
 }
 function enter(v) {
+  if (v === 'intro' && state.review) loadSaved(); // 복습을 마치면 원래 기록으로 돌아가요
+  if (v === 'cert' && state.review) v = 'map';
   if (['map', 'm1', 'm2', 'm3', 'm4', 'game', 'cert'].includes(v) && !state.num) v = 'intro';
   const i = MISSIONS.findIndex(m => m.v === v);
   if (i > 0 && !unlocked(i)) v = 'map';
@@ -2161,6 +2180,8 @@ app.addEventListener('click', async e => {
   else if (a === 'dph') { Stage.setPhase(+v); Stage.playDay(); render(); }
   else if (a === 'sview') { Stage.set({ view: v, playing: false }); if (v === 'day') { Stage.setPhase(Stage.S.dph); Stage.playDay(); } render(); }
   else if (a === 'start') startMission(t);
+  else if (a === 'review') startReview();
+  else if (a === 'rvredo') { if (state.review) { state[v] = fresh()[v]; ui.fb = {}; enter(v); } }
   else if (a === 'wipe') {
     if (confirm('이 기기에 저장된 탐사 기록을 모두 지울까요? (선생님께 보낸 결과는 지워지지 않아요)')) {
       state = fresh(); try { localStorage.removeItem(KEY); } catch (err) {} enter('intro');
