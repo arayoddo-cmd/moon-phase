@@ -1466,6 +1466,7 @@ function fill(str, key) {  let n = 0;
   return str.replace(/\[(.+?)\]/g, (m, w) => { const k = key + '-' + (n++), show = ui.rev[k]; return `<button class="blank${show ? ' show' : ''}" data-act="reveal" data-k="${k}">${show ? w : cho(w)}</button>`; });
 }
 function qList(m, locked) {
+  if (state.review) locked = false; // 복습 모드: 위의 관찰·예측·표를 안 해도 문제를 바로 풀어요
   const [qs, recf] = QS[m], rec = recf();
   return qs.map((q, i) => {
     const r = rec[i] || { no: [] }, f = ui.fb[m + i];
@@ -1551,7 +1552,7 @@ function viewM1() {
 <div class="boxq"><b>🌙 달의 공전</b>
 <ul style="margin:6px 0 0 18px;padding:0"><li>달은 <b>지구</b>를 중심으로 <b>서 → 동</b>(북극 위에서 보면 시계 반대 방향)으로 돌아요.</li><li>약 <b>한 달</b>에 한 바퀴, 하루에 약 <b>13°</b>씩 움직여요.</li><li>달은 스스로 빛을 내지 못하고 <b>햇빛을 반사</b>해서 밝게 보여요.</li></ul>
 <p class="muted" style="margin-top:6px">👀 지구에서 보기로 볼 때, 달의 밝은 쪽은 어디를 향하는지 위에서 본 작은 지도(왼쪽 아래)와 함께 비교해 보세요.</p></div>
-<h3>📝 탐사 보고서</h3>${ok ? '' : '<p class="fb bad">관찰을 먼저 마치면 문제를 풀 수 있어요.</p>'}${qList('m1', !ok)}`, { tog: ['toon'] });
+<h3>📝 탐사 보고서</h3>${ok ? '' : (state.review ? '' : '<p class="fb bad">관찰을 먼저 마치면 문제를 풀 수 있어요.</p>')}${qList('m1', !ok)}`, { tog: ['toon'] });
 }
 function viewM2() {
   const cur = state.m2.cur, r = state.m2.s[cur] || { no: [] }, f = ui.fb.shape, earth = Stage.S.cam === 'earth';
@@ -1567,7 +1568,7 @@ ${r.ok ? `<div class="row" style="margin-top:10px">${earth ? '<button class="btn
   const sum = pd ? `<div class="pstrip p8" style="margin-top:12px">${POS.map(([n, a]) => `<span>${phaseIcon(a, 30)}<b>${n}</b></span>`).join('')}</div>
 <div class="fb ex">💡 달은 언제나 햇빛 쪽 절반이 밝지만, 지구에서 보이는 쪽이 바뀌어서 ㉵(안 보임) → ㉮ → ㉯(오른쪽 반원) → ㉰ → ㉱(둥근 달) → ㉲ → ㉳(왼쪽 반원) → ㉴ → 다시 ㉵ 순서로 모양이 바뀌어요.</div>` : '';
   return missionPage(1, '📷 임무 2. 모형으로 위상 관찰', `<p class="muted">교과서 탐구처럼 달 모형을 ㉮~㉵에 차례로 놓아요. 먼저 <b>위에서 본 모형만 보고</b> 지구에서 보일 모양을 예측한 뒤, 지구 위치에서 스마트 기기로 찍은 모습으로 확인해요. 햇빛은 오른쪽에서 와요.</p>${tipBox()}${pills}${rec}${sum}
-<h3 style="margin-top:14px">📝 탐사 보고서</h3>${pd ? '' : '<p class="fb bad">8개 위치를 모두 기록하면 문제를 풀 수 있어요.</p>'}${qList('m2', !pd)}`, { play: false, tog: ['half'] });
+<h3 style="margin-top:14px">📝 탐사 보고서</h3>${pd ? '' : (state.review ? '' : '<p class="fb bad">8개 위치를 모두 기록하면 문제를 풀 수 있어요.</p>')}${qList('m2', !pd)}`, { play: false, tog: ['half'] });
 }
 function viewM3() {
   const p = state.m3.pred || { no: [] }, f = ui.fb.pred, ok = m3PredOk() && seenAll('m3');
@@ -1576,7 +1577,7 @@ function viewM3() {
 ${f ? `<div class="fb ${f.ok ? 'ok' : 'bad'}">${f.msg}</div>` : ''}${p.ok ? `<div class="fb ex">💡 ${esc(M3P.ex)}</div>` : ''}</div>`;
   return missionPage(2, '🌇 임무 3. 위상 순서와 저녁 하늘', `<h3>🔭 관찰하기</h3><p class="muted">남쪽을 보고 선 하늘이에요. (왼쪽 동쪽, 오른쪽 서쪽) 예측을 고르면 음력 1일(삭)부터 15일까지 <b>하루씩</b> 보여 줘요. 날마다 달이 뜰 때부터 질 때까지 보여 주고, 해가 진 직후(오후 6시) 자리에 📌 표시를 남겨요.</p>${pred}
 ${m3PredOk() ? checklist('m3') + '<div class="boxq"><b>⚠️ 방향 비교</b> 하루 동안 달은 해처럼 <b>동 → 서</b>(지구의 자전)로 움직이지만, 📌 날마다 같은 시각 자리를 이어 보면 <b>서 → 동</b>(달의 공전)으로 옮겨 가요. 달이 하룻밤 사이에 모양을 바꾸며 동쪽으로 가는 것이 아니에요!</div>' : ''}
-<h3>📝 탐사 보고서</h3>${ok ? '' : '<p class="fb bad">예측하고, 15일까지 하루씩 끝까지 보면 문제를 풀 수 있어요.</p>'}${qList('m3', !ok)}`);
+<h3>📝 탐사 보고서</h3>${ok ? '' : (state.review ? '' : '<p class="fb bad">예측하고, 15일까지 하루씩 끝까지 보면 문제를 풀 수 있어요.</p>')}${qList('m3', !ok)}`);
 }
 function viewM4() {
   const [qs, recf] = QS.m4, rec = recf();
@@ -2189,9 +2190,9 @@ app.addEventListener('click', async e => {
   }
   else if (a === 'ans') {
     const m = t.dataset.m, i = +t.dataset.i, j = +t.dataset.j, [qs, recf] = QS[m], rec = recf(), q = qs[i];
-    if (m === 'm1' && !seenAll('m1')) return;
-    if (m === 'm2' && !posDone()) return;
-    if (m === 'm3' && !(m3PredOk() && seenAll('m3'))) return;
+    if (!state.review && m === 'm1' && !seenAll('m1')) return;
+    if (!state.review && m === 'm2' && !posDone()) return;
+    if (!state.review && m === 'm3' && !(m3PredOk() && seenAll('m3'))) return;
     const r = rec[i] || (rec[i] = { no: [] }); if (r.ok) return;
     if (j === q.a) { r.ok = true; ui.fb[m + i] = ''; }
     else { if (!r.no.includes(j)) r.no.push(j); ui.fb[m + i] = `🔎 다시 생각해 봐요.${q.h ? ' ' + esc(q.h) : ''}`; }
